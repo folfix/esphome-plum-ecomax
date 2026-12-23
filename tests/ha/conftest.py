@@ -202,13 +202,14 @@ class House:
     def expect(self, entity_id: str, state=None, timeout: float = 30.0, **attributes) -> dict:
         """Wait until an entity shows a state and attributes, and return what it shows.
 
-        Numbers are compared as numbers, since Home Assistant writes 75 as "75.0" in some places.
+        A number is compared as a number: Home Assistant writes 75 as "75.0" in some places, and
+        30.1 from an ESPHome device as "30.1000003814697", the nearest the device can hold.
         """
 
         def same(seen, wanted) -> bool:
             if isinstance(wanted, (int, float)) and not isinstance(wanted, bool):
                 try:
-                    return float(seen) == float(wanted)
+                    return abs(float(seen) - float(wanted)) < 0.001
                 except (TypeError, ValueError):
                     return False
             return seen == wanted

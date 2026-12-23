@@ -3,6 +3,10 @@
 esphome:
   name: ecomax-test
   friendly_name: Test boiler
+  # A circuit as a device of its own in Home Assistant, with the short names of its entities.
+  devices:
+    - id: circuit_two
+      name: Test boiler Circuit 2
 
 host:
 
@@ -70,8 +74,15 @@ select:
       0: Pellet burner
       1: Reserve boiler
   - platform: plum_ecomax
-    name: Circuit 2 mode
+    name: Mode
+    device_id: circuit_two
     setting: circuit_2_mode
+  - platform: plum_ecomax
+    name: Season
+    setting: summer_mode
+    options:
+      0: Winter
+      1: Summer
 
 switch:
   - platform: plum_ecomax
@@ -90,8 +101,8 @@ sensor:
   - {platform: plum_ecomax, type: boiler_target, name: Boiler target now}
   - {platform: plum_ecomax, type: fuel_level, name: Fuel}
   - {platform: plum_ecomax, type: fan_power, name: Fan power}
-  - {platform: plum_ecomax, type: circuit_temperature, circuit: 2, name: Circuit 2 temperature}
-  - {platform: plum_ecomax, type: circuit_target, circuit: 2, name: Circuit 2 target now}
+  - {platform: plum_ecomax, type: circuit_temperature, circuit: 2, name: Temperature, device_id: circuit_two}
+  - {platform: plum_ecomax, type: circuit_target, circuit: 2, name: Target now, device_id: circuit_two}
   - {platform: plum_ecomax, type: setting, setting: 13, name: Setting 13}
   - {platform: plum_ecomax, type: frame_errors, name: Frame errors}
   - {platform: plum_ecomax, type: repeated_changes, name: Repeated changes}
@@ -104,7 +115,7 @@ binary_sensor:
   - {platform: plum_ecomax, type: alert, name: Alert}
   - {platform: plum_ecomax, type: fan, name: Fan}
   - {platform: plum_ecomax, type: hot_water_pump, name: Hot water pump}
-  - {platform: plum_ecomax, type: circuit_pump, circuit: 2, name: Circuit 2 pump}
+  - {platform: plum_ecomax, type: circuit_pump, circuit: 2, name: Pump, device_id: circuit_two}
 
 text_sensor:
   - {platform: plum_ecomax, type: state, name: State}

@@ -17,14 +17,14 @@ MEASURED = {**TEMPERATURE, "state_class": "measurement"}
 
 
 def test_readings_arrive(house: House) -> None:
-    house.expect("sensor.test_boiler_boiler_temperature", "65.5", timeout=180, **MEASURED)
-    house.expect("sensor.test_boiler_hot_water_temperature", "55.0", **MEASURED)
-    house.expect("sensor.test_boiler_circuit_2_temperature", "30.1", **MEASURED)
-    house.expect("sensor.test_boiler_circuit_2_target_now", "30", **MEASURED)
-    house.expect("sensor.test_boiler_boiler_target_now", "75", **MEASURED)
-    house.expect("sensor.test_boiler_fuel", "100", unit_of_measurement="%")
-    house.expect("sensor.test_boiler_fan_power", "90", unit_of_measurement="%")
-    house.expect("sensor.test_boiler_setting_13", "10")
+    house.expect("sensor.test_boiler_boiler_temperature", 65.5, timeout=180, **MEASURED)
+    house.expect("sensor.test_boiler_hot_water_temperature", 55.0, **MEASURED)
+    house.expect("sensor.test_boiler_circuit_2_temperature", 30.1, **MEASURED)
+    house.expect("sensor.test_boiler_circuit_2_target_now", 30, **MEASURED)
+    house.expect("sensor.test_boiler_boiler_target_now", 75, **MEASURED)
+    house.expect("sensor.test_boiler_fuel", 100, unit_of_measurement="%")
+    house.expect("sensor.test_boiler_fan_power", 90, unit_of_measurement="%")
+    house.expect("sensor.test_boiler_setting_13", 10)
     # The controller has no outdoor sensor, and Home Assistant does not make up a value for it.
     house.expect("sensor.test_boiler_outdoor_temperature", "unknown")
     house.expect("sensor.test_boiler_state", "working")
@@ -44,6 +44,7 @@ def test_settings_are_shown(house: House) -> None:
     assert source["attributes"]["options"] == ["Pellet burner", "Reserve boiler"]
     mode = house.expect("select.test_boiler_circuit_2_mode", "heated_floor")
     assert mode["attributes"]["options"] == ["off", "heating", "heated_floor", "pump_only"]
+    house.expect("select.test_boiler_season", "Winter")
     house.expect("switch.test_boiler_buffer", "on")
     assert house.assistant.entity("button.test_boiler_hopper_filled_up") is not None
 
@@ -121,10 +122,10 @@ def test_what_the_controller_would_refuse_is_not_sent(house: House) -> None:
 
 def test_the_hopper_is_full(house: House) -> None:
     house.controller.fuel_level = 60
-    house.expect("sensor.test_boiler_fuel", "60")
+    house.expect("sensor.test_boiler_fuel", 60)
     house.assistant.call("button.press", "button.test_boiler_hopper_filled_up")
     wait_for("the fuel level at 100", lambda: house.controller.fuel_level == 100)
-    house.expect("sensor.test_boiler_fuel", "100")
+    house.expect("sensor.test_boiler_fuel", 100)
     # The command is not a value of the setting, which reads as before.
     assert (143, 3) in house.controller.writes
     assert house.controller.value(143) == 2
@@ -158,7 +159,7 @@ def test_readings_that_stop_are_not_shown(house: House) -> None:
     house.expect("number.test_boiler_boiler_target", 77)
     wait_for("another introduction", lambda: house.controller.introductions > introductions)
     house.controller.readings = True
-    house.expect("sensor.test_boiler_boiler_temperature", "65.5")
+    house.expect("sensor.test_boiler_boiler_temperature", 65.5)
     house.expect("sensor.test_boiler_state", "working")
 
 
@@ -173,21 +174,34 @@ def test_a_silent_controller_is_shown_as_gone(house: House) -> None:
     house.assistant.call("switch.turn_off", "switch.test_boiler_buffer")
     house.controller.silent = False
     house.expect("binary_sensor.test_boiler_controller", "on")
-    house.expect("sensor.test_boiler_boiler_temperature", "65.5")
+    house.expect("sensor.test_boiler_boiler_temperature", 65.5)
     house.expect("number.test_boiler_boiler_target", 77)
     time.sleep(3)
     assert len(house.controller.writes) == writes
     assert house.controller.value(139) == 1
 
 
-def test_the_log_is_clean(house: House) -> None:
-    lines = [
+# What a Home Assistant without a camera library and without ffmpeg complains about. Its ESPHome
+# integration loads both, and neither has anything to do with the gateway.
+NOT_OURS = ("[haffmpeg.core]", "[homeassistant.components.camera.img_util]")
+
+
+def errors(log: str) -> list[str]:
+    return [
         line
-        for line in house.assistant.log().splitlines()
-        if " ERROR " in line
-        or (" WARNING " in line and ("esphome" in line.lower() or "test_boiler" in line))
+        for line in log.splitlines()
+        if " ERROR " in line and not any(logger in line for logger in NOT_OURS)
     ]
-    assert not lines, "\n".join(lines[:40])
+
+
+def test_the_log_is_clean(house: House) -> None:
+    log = house.assistant.log()
+    warnings = [
+        line
+        for line in log.splitlines()
+        if " WARNING " in line and ("esphome" in line.lower() or "test_boiler" in line)
+    ]
+    assert not errors(log) and not warnings, "\n".join((errors(log) + warnings)[:40])
 
 
 def test_home_assistant_survives_the_gateway(house: House) -> None:
@@ -202,7 +216,7 @@ def test_home_assistant_survives_the_gateway(house: House) -> None:
             time.sleep(1)
         house.expect("sensor.test_boiler_boiler_temperature", "unavailable", timeout=120)
         house.gateway.start()
-        house.expect("sensor.test_boiler_boiler_temperature", "65.5", timeout=300)
+        house.expect("sensor.test_boiler_boiler_temperature", 65.5, timeout=300)
     house.expect("number.test_boiler_boiler_target", 77)
 
 
@@ -210,5 +224,4 @@ def test_the_gateway_kept_to_its_turns(house: House) -> None:
     # Whatever happened above, the gateway never talked while the floor was somebody else's.
     assert house.controller.violations == []
     assert house.controller.polls_answered > 20
-    errors = [line for line in house.assistant.log().splitlines() if " ERROR " in line]
-    assert not errors, "\n".join(errors[:40])
+    assert not errors(house.assistant.log()), "\n".join(errors(house.assistant.log())[:40])

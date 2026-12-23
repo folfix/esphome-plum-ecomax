@@ -35,6 +35,8 @@ Any ESP32 with an RS485 transceiver, connected to the controller's D+ and D- (11
 
 A complete file is in [examples/ecomax-810p-l-touch.yaml](examples/ecomax-810p-l-touch.yaml). It needs ESPHome 2026.12 or newer.
 
+ESPHome keeps a copy of the component and looks for a newer one once a day at most. For a board you rely on, name a commit instead of `main` after the `@`: the board then runs exactly that version until you choose another.
+
 ```yaml
 external_components:
   - source: github://folfix/esphome-plum-ecomax@main
@@ -92,6 +94,7 @@ Readings are rounded to the decimals of their sensor, one for temperatures, and 
 | `hot_water_target` | 51 | changed on the panel |
 | `hot_water_target_min`, `hot_water_target_max` | 52, 53 | by their values |
 | `hot_water_mode`, `hot_water_hysteresis` | 54, 55 | by their values, and their place in the order other models have |
+| `summer_mode` | 58 | changed on the panel, and the pumps of the circuits stopped and started with it |
 | `circuit_1_target` to `circuit_4_target` | 66-69 | the fourth changed on the panel and by writing, the others by their values |
 | `circuit_1_mode` to `circuit_4_mode` | 90-93 | the fourth changed by writing, the others by their values |
 | `buffer`, `buffer_load_start`, `buffer_load_stop` | 139-141 | by their values |
