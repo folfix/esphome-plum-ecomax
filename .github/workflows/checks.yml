@@ -1,0 +1,41 @@
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install clang-format==20.1.8 ruff==0.14.3
+      - run: clang-format --dry-run --Werror components/plum_ecomax/*.h components/plum_ecomax/*.cpp tests/host/*.h tests/host/*.cpp
+      - run: ruff format --check .
+      - run: ruff check .
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh tests/host/run.sh
+        env:
+          CXXFLAGS: -fsanitize=address
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install esphome==2026.12.2
+      - name: Compile the example with this component
+        run: |
+          sed "s#source: github://folfix/esphome-plum-ecomax@main#source: $PWD/components#" \
+            examples/ecomax-810p-l-touch.yaml > examples/check.yaml
+          printf 'wifi_ssid: check\nwifi_password: checkcheck\n' > examples/secrets.yaml
+          grep -q "source: $PWD/components" examples/check.yaml
+          esphome compile examples/check.yaml

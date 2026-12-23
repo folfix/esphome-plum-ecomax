@@ -1,0 +1,129 @@
+# A complete example: Waveshare ESP32-S3-RS485-CAN on an ecoMAX 810P-L TOUCH with four circuits.
+substitutions:
+  name: boiler-gateway
+  friendly_name: Boiler
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://folfix/esphome-plum-ecomax@main
+    components: [plum_ecomax]
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+api:
+  reboot_timeout: 0s  # the boiler can wait for Home Assistant
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none
+
+uart:
+  id: bus
+  tx_pin: GPIO17
+  rx_pin: GPIO18
+  flow_control_pin: GPIO21  # switches the RS485 driver between sending and receiving
+  baud_rate: 115200
+  rx_buffer_size: 4096
+
+plum_ecomax:
+  id: boiler
+  uart_id: bus
+  model: ecomax_810p_l_touch
+  # Start with read_only, and allow changes once the readings match the panel.
+  mode: read_only
+  on_change_failed:
+    - logger.log:
+        level: WARN
+        format: "Setting %u was not changed to %u"
+        args: [setting, value]
+
+climate:
+  - platform: plum_ecomax
+    name: Ground floor
+    circuit: 1
+    heat_mode: heated_floor
+    visual: {min_temperature: 20, max_temperature: 38, temperature_step: 1}
+  - platform: plum_ecomax
+    name: First floor
+    circuit: 2
+    heat_mode: heated_floor
+    visual: {min_temperature: 20, max_temperature: 38, temperature_step: 1}
+
+number:
+  - platform: plum_ecomax
+    name: Boiler target
+    setting: boiler_target
+    min_value: 65
+    max_value: 85
+  - platform: plum_ecomax
+    name: Hot water target
+    setting: hot_water_target
+    min_value: 35
+    max_value: 60
+  - platform: plum_ecomax
+    name: Low fuel alarm
+    setting: low_fuel_alarm
+    min_value: 5
+    max_value: 50
+
+select:
+  - platform: plum_ecomax
+    name: Heat source
+    setting: heat_source
+    options:
+      0: Pellet burner
+      1: Reserve boiler
+
+switch:
+  - platform: plum_ecomax
+    name: Buffer
+    setting: buffer
+
+button:
+  - platform: plum_ecomax
+    name: Hopper filled up
+    command: fuel_level_full
+  - platform: restart
+    name: Restart
+
+sensor:
+  - {platform: plum_ecomax, type: boiler_temperature, name: Boiler}
+  - {platform: plum_ecomax, type: exhaust_temperature, name: Exhaust}
+  - {platform: plum_ecomax, type: feeder_temperature, name: Feeder}
+  - {platform: plum_ecomax, type: hot_water_temperature, name: Hot water}
+  - {platform: plum_ecomax, type: buffer_top_temperature, name: Buffer top}
+  - {platform: plum_ecomax, type: buffer_bottom_temperature, name: Buffer bottom}
+  - {platform: plum_ecomax, type: fuel_level, name: Fuel}
+  - {platform: plum_ecomax, type: fan_power, name: Fan power}
+  - {platform: plum_ecomax, type: circuit_temperature, circuit: 3, name: Attic water}
+  - {platform: plum_ecomax, type: setting, setting: 13, name: Setting 13}
+  - {platform: plum_ecomax, type: frame_errors, name: Frame errors}
+  - {platform: plum_ecomax, type: repeated_changes, name: Repeated changes}
+  - {platform: plum_ecomax, type: failed_changes, name: Failed changes}
+
+binary_sensor:
+  - {platform: plum_ecomax, type: connected, name: Controller}
+  - {platform: plum_ecomax, type: alert, name: Alert}
+  - {platform: plum_ecomax, type: feeder, name: Feeder}
+  - {platform: plum_ecomax, type: lighter, name: Lighter}
+  - {platform: plum_ecomax, type: hot_water_pump, name: Hot water pump}
+  - {platform: plum_ecomax, type: circuit_pump, circuit: 3, name: Attic pump}
+
+text_sensor:
+  - {platform: plum_ecomax, type: state, name: State}
+  - {platform: plum_ecomax, type: panel_change, name: Last change on the panel}
+  - {platform: plum_ecomax, type: controller_version, name: Controller version}
