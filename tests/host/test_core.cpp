@@ -193,6 +193,16 @@ void test_sensor_data() {
   CHECK(data.versions.size() == 8 && data.versions.at(86) == 59820 && data.versions.count(97) == 0);
 }
 
+void test_state_names() {
+  current = "state names";
+  CHECK(std::string(state_name(0)) == "off" && std::string(state_name(3)) == "working");
+  CHECK(std::string(state_name(11)) == "other");
+  // The ecoMAX 810P-L TOUCH stabilizes in state 12 and not in 1, and PyPlumIO 0.7.13 calls both the same.
+  CHECK(std::string(state_name(1)) == "stabilization" && std::string(state_name(12)) == "stabilization");
+  CHECK(std::string(state_name(23)) == "stabilization");
+  CHECK(state_name(13) == nullptr && state_name(22) == nullptr && state_name(255) == nullptr);
+}
+
 void test_cut_messages() {
   current = "cut messages";
   // Whatever its length, a message is either decoded or refused, and never read past its end.
@@ -541,6 +551,7 @@ void test_settings_that_are_gone() {
 int main() {
   test_frames();
   test_sensor_data();
+  test_state_names();
   test_cut_messages();
   test_versions_and_settings();
   test_answers_when_asked();

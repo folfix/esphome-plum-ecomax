@@ -137,6 +137,16 @@ def test_a_change_on_the_panel_shows(house: House) -> None:
     house.expect("sensor.test_boiler_last_change_on_the_panel", "142=20")
 
 
+def test_a_state_with_a_number_of_its_own_has_its_name(house: House) -> None:
+    # The ecoMAX 810P-L TOUCH stabilizes in state 12, where other controllers say 1.
+    house.controller.state = 12
+    house.expect("sensor.test_boiler_state", "stabilization")
+    house.controller.state = 13
+    house.expect("sensor.test_boiler_state", "state 13")
+    house.controller.state = 3
+    house.expect("sensor.test_boiler_state", "working")
+
+
 def test_a_lost_request_is_made_again(house: House) -> None:
     house.controller.lose = 1
     house.assistant.call("number.set_value", "number.test_boiler_boiler_target", value=77)

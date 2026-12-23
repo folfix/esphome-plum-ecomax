@@ -81,6 +81,8 @@ Every entity is `platform: plum_ecomax`.
 
 `setting` is a name from the table below, or the number of any other setting.
 
+The text sensor `state` names the controller's state as PyPlumIO does: `off`, `stabilization`, `kindling`, `working`, `supervision`, `paused`, `standby`, `burning_off`, `alert`, `manual`, `unsealing` or `other`. A state nobody has named yet is shown with its number, as `state 13`.
+
 While the controller is not heard, readings and numbers are unknown, `connected` is off and the text sensor `state` says `offline`. The readings also become unknown when the controller goes on talking but has sent none for ten seconds, and `state` says `unknown`. A climate, a water heater, a select and a switch keep their last state, because ESPHome cannot show them as unknown, so put `connected` on the dashboard beside them.
 
 Readings are rounded to the decimals of their sensor, one for temperatures, and sent only when that changes.

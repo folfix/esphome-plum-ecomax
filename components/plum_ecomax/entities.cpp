@@ -9,9 +9,6 @@ namespace esphome::plum_ecomax {
 static const char *const TAG = "plum_ecomax.entity";
 
 namespace {
-// The controller's states by their number, under the names PyPlumIO gives them.
-const char *const STATES[] = {"off",     "stabilization", "kindling", "working", "supervision", "paused",
-                              "standby", "burning_off",   "alert",    "manual",  "unsealing",   "other"};
 constexpr uint8_t STATE_ALERT = 8;
 
 bool same(float a, float b) { return a == b || (std::isnan(a) && std::isnan(b)); }
@@ -118,9 +115,11 @@ void TextReading::refresh(const Controller &controller, bool periodic) {
   } else if (controller.has_data()) {
     const SensorData &data = controller.data();
     switch (this->text_) {
-      case Text::STATE:
-        value = data.state < std::size(STATES) ? STATES[data.state] : "state " + std::to_string(data.state);
+      case Text::STATE: {
+        const char *name = state_name(data.state);
+        value = name != nullptr ? name : "state " + std::to_string(data.state);
         break;
+      }
       case Text::CONTROLLER_VERSION:
         value = data.controller_version;
         break;

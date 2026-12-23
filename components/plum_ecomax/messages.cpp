@@ -179,6 +179,19 @@ bool decode_settings(const Bytes &payload, Settings &settings) {
   return true;
 }
 
+const char *state_name(uint8_t state) {
+  static const char *const NAMES[] = {"off",     "stabilization", "kindling", "working", "supervision", "paused",
+                                      "standby", "burning_off",   "alert",    "manual",  "unsealing",   "other"};
+  switch (state) {
+    // Some controllers have a number of their own for a state that the others have as well.
+    case 12:  // ecoMAX 810P-L TOUCH
+    case 23:  // ecoMAX 860P3-O
+      return NAMES[1];
+    default:
+      return state < std::size(NAMES) ? NAMES[state] : nullptr;
+  }
+}
+
 Bytes encode_network_info(const NetworkInfo &info) {
   // Only the wireless part is filled in: this gateway has no cable and no server of the vendor's.
   const std::array<uint8_t, 4> none{};

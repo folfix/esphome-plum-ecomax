@@ -92,6 +92,9 @@ struct SensorData {
 /// Decode a sensor data message. Returns false, and leaves `data` alone, when it is cut short.
 bool decode_sensor_data(const Bytes &payload, SensorData &data);
 
+/// The name of a state of the controller, the one PyPlumIO gives it, or nullptr for a number nobody has named yet.
+const char *state_name(uint8_t state);
+
 /// Decode the counters at the beginning of a regulator data message.
 bool decode_regulator_versions(const Bytes &payload, Versions &versions);
 
