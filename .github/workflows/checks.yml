@@ -24,6 +24,30 @@ jobs:
       - run: sh tests/host/run.sh
         env:
           CXXFLAGS: -fsanitize=address
+  home-assistant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: esphome-python
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-python@v5
+        id: ha-python
+        with:
+          python-version: "3.14"
+      - name: Try the gateway against a simulated controller and a real Home Assistant
+        run: sh tests/ha/run.sh
+        env:
+          ESPHOME_PYTHON: ${{ steps.esphome-python.outputs.python-path }}
+          HA_PYTHON: ${{ steps.ha-python.outputs.python-path }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-assistant-test-logs
+          path: build/ha/logs
+          if-no-files-found: ignore
   firmware:
     runs-on: ubuntu-latest
     steps:
@@ -31,7 +55,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install esphome==2026.12.2
+      - run: pip install -r tests/ha/requirements-esphome.txt
       - name: Compile the example with this component
         run: |
           sed "s#source: github://folfix/esphome-plum-ecomax@main#source: $PWD/components#" \
