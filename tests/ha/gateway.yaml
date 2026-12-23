@@ -3,10 +3,12 @@
 esphome:
   name: ecomax-test
   friendly_name: Test boiler
-  # A circuit as a device of its own in Home Assistant, with the short names of its entities.
+  # A circuit as a device of its own in Home Assistant, reached through the gateway, with the short
+  # names of its entities.
   devices:
     - id: circuit_two
       name: Test boiler Circuit 2
+      relation: via
 
 host:
 
