@@ -75,15 +75,17 @@ void PlumEcomax::refresh_() {
 void PlumEcomax::update_network_() {
   NetworkInfo info;
   for (const auto &address : network::get_ip_addresses()) {
-    if (!address.is_set() || !address.is_ip4())
+    if (!address.is_ip4())
       continue;
+    // Read from its text, which every platform has. An address of zeros is one that is not set.
     char text[network::IP_ADDRESS_BUFFER_SIZE];
     address.str_to(text);
     unsigned part[4];
-    if (std::sscanf(text, "%u.%u.%u.%u", &part[0], &part[1], &part[2], &part[3]) == 4) {
-      for (size_t i = 0; i < 4; i++)
-        info.ip[i] = part[i];
-    }
+    if (std::sscanf(text, "%u.%u.%u.%u", &part[0], &part[1], &part[2], &part[3]) != 4 ||
+        (part[0] | part[1] | part[2] | part[3]) == 0)
+      continue;
+    for (size_t i = 0; i < 4; i++)
+      info.ip[i] = part[i];
     break;
   }
 #ifdef USE_WIFI
