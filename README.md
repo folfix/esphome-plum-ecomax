@@ -88,6 +88,7 @@ While the controller is not heard, readings and numbers are unknown and `connect
 | `boiler_target_min`, `boiler_target_max` | 49, 50 | by their values |
 | `hot_water_target` | 51 | changed on the panel |
 | `hot_water_target_min`, `hot_water_target_max` | 52, 53 | by their values |
+| `hot_water_mode`, `hot_water_hysteresis` | 54, 55 | by their values, and their place in the order other models have |
 | `circuit_1_target` to `circuit_4_target` | 66-69 | the fourth changed on the panel and by writing, the others by their values |
 | `circuit_1_mode` to `circuit_4_mode` | 90-93 | the fourth changed by writing, the others by their values |
 | `buffer`, `buffer_load_start`, `buffer_load_stop` | 139-141 | by their values |
@@ -102,7 +103,7 @@ Setting 143 also runs the calibration of the fuel level, so it is only available
 The controller knows its settings only by number, and the numbers differ between models. To find out what they mean:
 
 1. Set `model` to the nearest one and `mode: listen` or `read_only`, and add the text sensor `panel_change`.
-2. Change something on the panel. The sensor shows it as `number=value`.
+2. Change something on the panel. The sensor shows it as `number=value`, and the log has a line such as `Setting 69 has changed from 30 to 31` for every setting that reads differently than before, whoever changed it.
 3. Add the model to [models.py](components/plum_ecomax/models.py), and please open a pull request.
 
 Until then a setting can be used by its number, for example `setting: 142`. Do not guess: write only to numbers you have seen the panel write to.

@@ -48,6 +48,9 @@ class Bench {
       if (parser.next(frame))
         this->heard.push_back(frame);
     });
+    this->gateway.on_changed([this](uint8_t setting, uint8_t before, uint8_t after) {
+      this->changes += std::to_string(setting) + ":" + std::to_string(before) + ">" + std::to_string(after) + " ";
+    });
     this->gateway.on_finished(
         [this](uint8_t setting, uint8_t value, bool success) { this->results.push_back({setting, value, success}); });
   }
@@ -127,6 +130,7 @@ class Bench {
   bool stubborn{false};
   std::vector<Frame> heard;
   std::vector<Result> results;
+  std::string changes;
   uint32_t now{1000};
 };
 
@@ -257,6 +261,8 @@ void test_reads_settings_when_they_change() {
   CHECK(bench.count(frame_type::GET_SETTINGS) == 2);
   CHECK(bench.gateway.setting(69)->value == 31);
   CHECK(bench.gateway.panel_change() == "69=31");
+  // The first reading of the table is no change.
+  CHECK(bench.changes == "69:30>31 ");
 }
 
 void test_changes_a_setting() {

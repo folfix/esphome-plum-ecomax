@@ -84,6 +84,8 @@ MODELS: dict[str, Model] = {
             "hot_water_target": Setting(51, CELSIUS),
             "hot_water_target_min": Setting(52, CELSIUS),
             "hot_water_target_max": Setting(53, CELSIUS),
+            "hot_water_mode": Setting(54, options={0: "off", 1: "priority", 2: "no_priority"}),
+            "hot_water_hysteresis": Setting(55, CELSIUS),
             "circuit_1_target": Setting(66, CELSIUS),
             "circuit_2_target": Setting(67, CELSIUS),
             "circuit_3_target": Setting(68, CELSIUS),

@@ -44,11 +44,14 @@ struct Timing {
 class Controller {
  public:
   using Send = std::function<void(const Bytes &)>;
+  using Changed = std::function<void(uint8_t setting, uint8_t before, uint8_t after)>;
   using Finished = std::function<void(uint8_t setting, uint8_t value, bool success)>;
 
   explicit Controller(Mode mode, Timing timing = {}) : mode_(mode), timing_(timing) {}
 
   void on_send(Send send) { this->send_callback_ = std::move(send); }
+  /// Called when a setting reads differently than before, whoever has changed it.
+  void on_changed(Changed changed) { this->changed_ = std::move(changed); }
   /// Called when a change or a command has succeeded or been given up.
   void on_finished(Finished finished) { this->finished_ = std::move(finished); }
   void set_network(const NetworkInfo &info) { this->network_ = info; }
@@ -106,6 +109,7 @@ class Controller {
   Mode mode_;
   Timing timing_;
   Send send_callback_;
+  Changed changed_;
   Finished finished_;
   NetworkInfo network_;
   FrameParser parser_;

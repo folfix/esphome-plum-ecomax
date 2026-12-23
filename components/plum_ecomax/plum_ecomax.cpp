@@ -17,6 +17,9 @@ static const char *const TAG = "plum_ecomax";
 
 void PlumEcomax::setup() {
   this->controller_.on_send([this](const Bytes &bytes) { this->write_array(bytes); });
+  this->controller_.on_changed([](uint8_t setting, uint8_t before, uint8_t after) {
+    ESP_LOGI(TAG, "Setting %u has changed from %u to %u", setting, before, after);
+  });
   this->controller_.on_finished([this](uint8_t setting, uint8_t value, bool success) {
     if (success) {
       ESP_LOGI(TAG, "The controller has taken %u for setting %u", value, setting);

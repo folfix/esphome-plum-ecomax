@@ -114,7 +114,13 @@ void Controller::handle_settings_(const Frame &frame) {
   if (frame.payload[1] == 0 && read.size() > 1)
     this->settings_stale_ = false;
   for (const auto &entry : read) {
-    this->settings_[entry.first] = entry.second;
+    const bool known_before = this->settings_.count(entry.first) != 0;
+    Setting &known = this->settings_[entry.first];
+    const bool changed = known_before && known.value != entry.second.value;
+    const uint8_t before = known.value;
+    known = entry.second;
+    if (changed && this->changed_)
+      this->changed_(entry.first, before, known.value);
     const auto job = this->jobs_.find(entry.first);
     if (job == this->jobs_.end() || job->second.is_command || !job->second.sent)
       continue;
