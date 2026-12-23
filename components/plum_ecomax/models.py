@@ -50,6 +50,20 @@ class Circuit:
 
 
 @dataclass(frozen=True)
+class HotWater:
+    """The settings of the hot water tank.
+
+    Attributes:
+        target: The setting with its target temperature.
+        mode: The setting that switches it off or tells how it is heated. Its options have to be
+            ``off``, ``priority`` (hot water first) and ``no_priority`` (beside the heating).
+    """
+
+    target: str
+    mode: str
+
+
+@dataclass(frozen=True)
 class Model:
     """One controller model.
 
@@ -59,6 +73,7 @@ class Model:
         commands: Its commands by name.
         circuits: Its heating circuits, the first one first.
         circuit_modes: The value of each circuit mode.
+        hot_water: Its hot water tank, or None while its settings are not known.
     """
 
     name: str
@@ -66,6 +81,7 @@ class Model:
     commands: dict[str, Command] = field(default_factory=dict)
     circuits: tuple[Circuit, ...] = ()
     circuit_modes: dict[str, int] = field(default_factory=dict)
+    hot_water: HotWater | None = None
 
 
 CELSIUS = "°C"
@@ -105,5 +121,6 @@ MODELS: dict[str, Model] = {
         commands={"fuel_level_full": Command(143, 3)},
         circuits=tuple(Circuit(f"circuit_{n}_target", f"circuit_{n}_mode") for n in range(1, 5)),
         circuit_modes=_CIRCUIT_MODES,
+        hot_water=HotWater("hot_water_target", "hot_water_mode"),
     ),
 }

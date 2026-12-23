@@ -4,10 +4,12 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import number
 from esphome.const import (
+    CONF_DEVICE_CLASS,
     CONF_MAX_VALUE,
     CONF_MIN_VALUE,
     CONF_STEP,
     CONF_UNIT_OF_MEASUREMENT,
+    DEVICE_CLASS_TEMPERATURE,
 )
 
 from . import (
@@ -19,6 +21,7 @@ from . import (
     setting_index,
     setting_key,
 )
+from .models import CELSIUS
 
 DEPENDENCIES = ["plum_ecomax"]
 
@@ -52,6 +55,8 @@ async def to_code(config):
     setting = find_setting(config)
     if setting is not None and setting.unit is not None:
         config.setdefault(CONF_UNIT_OF_MEASUREMENT, setting.unit)
+        if setting.unit == CELSIUS:
+            config.setdefault(CONF_DEVICE_CLASS, DEVICE_CLASS_TEMPERATURE)
     var = await number.new_number(
         config,
         min_value=config[CONF_MIN_VALUE],

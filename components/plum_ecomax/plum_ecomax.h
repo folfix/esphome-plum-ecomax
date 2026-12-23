@@ -53,6 +53,8 @@ class PlumEcomax : public Component, public uart::UARTDevice {
   Trigger<uint8_t, uint8_t> change_failed_;
   uint32_t update_interval_{10000};
   uint32_t updated_{0};
+  uint32_t looped_{0};
+  bool looping_{false};
   uint32_t revision_{0};
 };
 

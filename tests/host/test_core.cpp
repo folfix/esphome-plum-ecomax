@@ -55,10 +55,11 @@ class Bench {
         [this](uint8_t setting, uint8_t value, bool success) { this->results.push_back({setting, value, success}); });
   }
 
-  void say(const Frame &frame, uint32_t after = 0) {
+  /// `age` is how late the gateway reads the frame.
+  void say(const Frame &frame, uint32_t after = 0, uint32_t age = 0) {
     this->now += after;
     const Bytes bytes = encode(frame);
-    this->gateway.receive(bytes.data(), bytes.size(), this->now);
+    this->gateway.receive(bytes.data(), bytes.size(), this->now, age);
   }
 
   uint8_t &value(uint8_t setting) { return this->table[2 + setting * 3]; }
@@ -414,6 +415,127 @@ void test_settings_without_a_counter() {
   CHECK(asked >= 3 && asked <= 5);
 }
 
+void test_keeps_quiet_after_late_bytes() {
+  current = "keeps quiet after late bytes";
+  Bench bench(Mode::READ_WRITE);
+  bench.broadcasts(4);
+  const size_t before = bench.heard.size();
+  bench.gateway.change(69, 31, bench.now);
+  // The board was busy, and the broadcast may be 100 ms old: its quiet may be over.
+  bench.say(from_controller(frame_type::SENSOR_DATA, hex(fixtures::SENSOR_DATA)), 500, 100);
+  CHECK(bench.heard.size() == before);
+  // Nor is a poll answered that may be this old, or that was not the last thing said.
+  bench.say(from_controller(frame_type::CHECK_DEVICE, {}, address::ECONET), 100, 100);
+  CHECK(bench.heard.size() == before);
+  Bytes both = encode(from_controller(frame_type::CHECK_DEVICE, {}, address::ECONET));
+  const Bytes poll = encode(from_controller(0x0A, {}, 0x55));
+  both.insert(both.end(), poll.begin(), poll.end());
+  bench.gateway.receive(both.data(), both.size(), bench.now);
+  CHECK(bench.heard.size() == before);
+  CHECK(bench.gateway.late_turns() == 2);
+  // Heard in time, the change goes through.
+  bench.broadcasts(3);
+  CHECK(bench.results.size() == 1 && bench.results[0].success);
+}
+
+void test_readings_for_the_module_alone() {
+  current = "readings for the module alone";
+  // Some models send the readings to the module's address and not to everybody.
+  Bench bench(Mode::READ_ONLY);
+  bench.say(from_controller(frame_type::SENSOR_DATA, hex(fixtures::SENSOR_DATA), address::ECONET), 500);
+  CHECK(bench.gateway.has_data() && bench.gateway.data().state == 3);
+  CHECK(bench.count(frame_type::START_MASTER) == 1);
+  Bench other(Mode::READ_ONLY);
+  other.say(from_controller(frame_type::SENSOR_DATA, hex(fixtures::SENSOR_DATA), 0x51), 500);
+  CHECK(!other.gateway.has_data() && other.heard.empty());
+}
+
+void test_old_readings_are_not_shown() {
+  current = "old readings are not shown";
+  Bench bench(Mode::READ_ONLY);
+  bench.broadcasts(4);
+  CHECK(bench.gateway.has_data());
+  // The controller goes on talking, but without its readings.
+  for (int i = 0; i < 30; i++)
+    bench.broadcast(true);
+  bench.gateway.tick(bench.now);
+  CHECK(bench.gateway.online() && !bench.gateway.has_data());
+  CHECK(bench.gateway.setting(48) != nullptr);
+  // The gateway says again that it is there, but not with every broadcast.
+  for (int i = 0; i < 30; i++) {
+    bench.broadcast(true);
+    bench.gateway.tick(bench.now);
+  }
+  const int introductions = bench.count(frame_type::START_MASTER);
+  CHECK(introductions >= 2 && introductions <= 4);
+  bench.broadcast(false);
+  CHECK(bench.gateway.has_data());
+}
+
+void test_a_part_of_the_table_is_not_the_table() {
+  current = "a part of the table is not the table";
+  Bench bench(Mode::READ_ONLY);
+  bench.broadcasts(10);
+  CHECK(bench.count(frame_type::GET_SETTINGS) == 1);
+  // The settings change. The gateway's question is lost, and what it hears instead is an answer
+  // with the first ten settings, which somebody else has asked for.
+  bench.value(69) = 31;
+  bench.counter++;
+  bench.lose = 1;
+  bench.broadcast();
+  CHECK(bench.count(frame_type::GET_SETTINGS) == 2);
+  Bytes part{10, 0};
+  part.insert(part.end(), bench.table.begin() + 2, bench.table.begin() + 32);
+  bench.say(from_controller(frame_type::SETTINGS, part), 100);
+  CHECK(bench.gateway.setting(69)->value == 30);
+  bench.broadcasts(8);
+  CHECK(bench.gateway.setting(69)->value == 31);
+  CHECK(bench.count(frame_type::GET_SETTINGS) == 3);
+}
+
+void test_somebody_elses_acknowledgement() {
+  current = "somebody else's acknowledgement";
+  Bench bench(Mode::READ_WRITE);
+  bench.broadcasts(4);
+  // The command is lost on the way. Then the panel changes something, and the controller
+  // acknowledges that: it is not the command that has arrived.
+  bench.lose = 1;
+  bench.gateway.command(143, 3, bench.now);
+  bench.broadcast();
+  CHECK(bench.count(frame_type::SET_SETTING) == 1);
+  bench.say(from_controller(0x0A, {}, address::PANEL), 150);
+  bench.say(Frame{address::CONTROLLER, address::PANEL, frame_type::SET_SETTING, {1, 69, 31}}, 5);
+  bench.say(from_controller(frame_type::SETTING_ACCEPTED, {}), 90);
+  CHECK(bench.results.empty());
+  bench.broadcasts(2);
+  CHECK(bench.results.size() == 1 && bench.results[0].success);
+  CHECK(bench.count(frame_type::SET_SETTING) == 2 && bench.gateway.repeated_changes() == 1);
+}
+
+void test_asks_again_at_leisure() {
+  current = "asks again at leisure";
+  // A controller that does not answer is not asked with every broadcast.
+  Bench bench(Mode::READ_ONLY);
+  bench.lose = 1000;
+  bench.broadcasts(40);
+  const int asked = bench.count(frame_type::GET_SETTINGS);
+  CHECK(asked >= 7 && asked <= 9);
+  CHECK(bench.gateway.unanswered() + 1 >= static_cast<uint32_t>(asked));
+  CHECK(bench.gateway.settings_known() == 0);
+}
+
+void test_settings_that_are_gone() {
+  current = "settings that are gone";
+  Bench bench(Mode::READ_ONLY);
+  bench.broadcasts(10);
+  CHECK(bench.gateway.setting(100) != nullptr);
+  // The controller no longer has a setting: its entry reads as three bytes of nothing.
+  bench.table[2 + 100 * 3] = bench.table[3 + 100 * 3] = bench.table[4 + 100 * 3] = 0xFF;
+  bench.counter++;
+  bench.broadcasts(2);
+  CHECK(bench.gateway.setting(100) == nullptr && bench.gateway.settings_known() == 179);
+}
+
 }  // namespace
 
 int main() {
@@ -432,6 +554,13 @@ int main() {
   test_talks_only_when_the_floor_is_free();
   test_listening_is_silent();
   test_settings_without_a_counter();
+  test_keeps_quiet_after_late_bytes();
+  test_readings_for_the_module_alone();
+  test_old_readings_are_not_shown();
+  test_a_part_of_the_table_is_not_the_table();
+  test_somebody_elses_acknowledgement();
+  test_asks_again_at_leisure();
+  test_settings_that_are_gone();
   if (failures == 0)
     std::printf("all passed\n");
   return failures == 0 ? 0 : 1;

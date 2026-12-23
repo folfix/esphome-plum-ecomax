@@ -34,20 +34,28 @@ void PlumEcomax::setup() {
 }
 
 void PlumEcomax::loop() {
+  // What is read now has arrived since the last time around. After a long time around, for example
+  // while something else kept the board busy, the controller is told that the bytes may be old.
+  // The very first bytes may have waited in the UART's buffer since the board started.
+  const uint32_t now = millis();
+  const uint32_t age = this->looping_ ? now - this->looped_ : UINT32_MAX;
+  this->looped_ = now;
+  this->looping_ = true;
   if (this->parent_ != nullptr) {
     const size_t available = this->available();
     if (available > 0) {
       this->buffer_.resize(available);
       if (this->read_array(this->buffer_.data(), available))
-        this->controller_.receive(this->buffer_.data(), available, millis());
+        this->controller_.receive(this->buffer_.data(), available, now, age);
     }
   }
-  this->controller_.tick(millis());
+  this->controller_.tick(now);
   this->refresh_();
 }
 
 void PlumEcomax::feed(const std::vector<uint8_t> &bytes) {
-  this->controller_.receive(bytes.data(), bytes.size(), millis());
+  // Whoever has read these bytes may have kept them for a while, so they are never fresh.
+  this->controller_.receive(bytes.data(), bytes.size(), millis(), UINT32_MAX);
 }
 
 void PlumEcomax::refresh_() {

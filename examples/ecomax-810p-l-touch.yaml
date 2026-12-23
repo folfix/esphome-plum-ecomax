@@ -63,17 +63,17 @@ climate:
     heat_mode: heated_floor
     visual: {min_temperature: 20, max_temperature: 38, temperature_step: 1}
 
+water_heater:
+  - platform: plum_ecomax
+    name: Hot water
+    visual: {min_temperature: 35, max_temperature: 60, target_temperature_step: 1}
+
 number:
   - platform: plum_ecomax
     name: Boiler target
     setting: boiler_target
     min_value: 65
     max_value: 85
-  - platform: plum_ecomax
-    name: Hot water target
-    setting: hot_water_target
-    min_value: 35
-    max_value: 60
   - platform: plum_ecomax
     name: Low fuel alarm
     setting: low_fuel_alarm
@@ -114,6 +114,7 @@ sensor:
   - {platform: plum_ecomax, type: frame_errors, name: Frame errors}
   - {platform: plum_ecomax, type: repeated_changes, name: Repeated changes}
   - {platform: plum_ecomax, type: failed_changes, name: Failed changes}
+  - {platform: plum_ecomax, type: unanswered_requests, name: Unanswered requests}
 
 binary_sensor:
   - {platform: plum_ecomax, type: connected, name: Controller}

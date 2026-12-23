@@ -15,6 +15,14 @@ const char *const STATES[] = {"off",     "stabilization", "kindling", "working",
 constexpr uint8_t STATE_ALERT = 8;
 
 bool same(float a, float b) { return a == b || (std::isnan(a) && std::isnan(b)); }
+
+/// Round to the decimals that are shown, so that a change nobody would see is not sent.
+float rounded(float value, int8_t decimals) {
+  if (std::isnan(value) || decimals < 0 || decimals > 6)
+    return value;
+  const float scale = std::pow(10.0f, static_cast<float>(decimals));
+  return std::round(value * scale) / scale;
+}
 }  // namespace
 
 float ReadingSensor::read_(const Controller &controller) const {
@@ -25,6 +33,10 @@ float ReadingSensor::read_(const Controller &controller) const {
       return controller.failed_changes();
     case Reading::REPEATED_CHANGES:
       return controller.repeated_changes();
+    case Reading::UNANSWERED:
+      return controller.unanswered();
+    case Reading::LATE_TURNS:
+      return controller.late_turns();
     case Reading::SETTING: {
       const Setting *setting = controller.setting(this->index_);
       return setting == nullptr ? NAN : setting->value;
@@ -64,7 +76,7 @@ float ReadingSensor::read_(const Controller &controller) const {
 }
 
 void ReadingSensor::refresh(const Controller &controller, bool periodic) {
-  const float value = this->read_(controller);
+  const float value = rounded(this->read_(controller), this->get_accuracy_decimals());
   // Between the periods only a reading that appears or disappears is worth a message.
   if (!periodic && std::isnan(value) == std::isnan(this->shown_))
     return;
@@ -119,7 +131,9 @@ void TextReading::refresh(const Controller &controller, bool periodic) {
         break;
     }
   } else if (this->text_ == Text::STATE) {
-    value = "offline";
+    // A text sensor cannot be shown as unknown, so the state says in words what is wrong: the
+    // controller is not heard at all, or it is heard but does not send its readings.
+    value = controller.online() ? "unknown" : "offline";
   }
   if (!value.empty() && (!this->has_state() || value != this->get_raw_state()))
     this->publish_state(value);
@@ -185,7 +199,7 @@ bool CircuitClimate::read_(const Controller &controller) {
   if (target == nullptr || mode == nullptr || !controller.has_data())
     return false;
   const Circuit &circuit = controller.data().circuits[this->circuit_];
-  this->current_temperature = circuit.temperature;
+  this->current_temperature = rounded(circuit.temperature, 1);
   this->target_temperature = target->value;
   this->mode = mode->value == this->off_ ? climate::CLIMATE_MODE_OFF : climate::CLIMATE_MODE_HEAT;
   this->action = mode->value == this->off_ ? climate::CLIMATE_ACTION_OFF
@@ -217,8 +231,83 @@ void CircuitClimate::settled(const Controller &controller, uint8_t setting) {
 void CircuitClimate::control(const climate::ClimateCall &call) {
   if (call.get_mode().has_value())
     this->parent_->change(this->mode_setting_, *call.get_mode() == climate::CLIMATE_MODE_OFF ? this->off_ : this->on_);
-  if (call.get_target_temperature().has_value())
-    this->parent_->change(this->target_setting_, static_cast<uint8_t>(std::lround(*call.get_target_temperature())));
+  if (call.get_target_temperature().has_value()) {
+    const float target = *call.get_target_temperature();
+    if (!std::isnan(target) && target >= 0 && target <= 255)
+      this->parent_->change(this->target_setting_, static_cast<uint8_t>(std::lround(target)));
+  }
+}
+
+water_heater::WaterHeaterTraits HotWater::traits() {
+  water_heater::WaterHeaterTraits traits;
+  traits.add_feature_flags(water_heater::WATER_HEATER_SUPPORTS_CURRENT_TEMPERATURE |
+                           water_heater::WATER_HEATER_SUPPORTS_TARGET_TEMPERATURE |
+                           water_heater::WATER_HEATER_SUPPORTS_OPERATION_MODE);
+  traits.set_supported_modes({water_heater::WATER_HEATER_MODE_OFF, water_heater::WATER_HEATER_MODE_ECO,
+                              water_heater::WATER_HEATER_MODE_PERFORMANCE});
+  // The controller's own limits, once they are known. `visual` in the configuration replaces them.
+  const Setting *target = this->parent_->controller().setting(this->target_setting_);
+  traits.set_min_temperature(target == nullptr ? 0 : target->min);
+  traits.set_max_temperature(target == nullptr ? 100 : target->max);
+  traits.set_target_temperature_step(1);
+  return traits;
+}
+
+bool HotWater::read_(const Controller &controller) {
+  const Setting *target = controller.setting(this->target_setting_);
+  const Setting *mode = controller.setting(this->mode_setting_);
+  if (target == nullptr || mode == nullptr || !controller.has_data())
+    return false;
+  this->set_current_temperature(rounded(controller.data().temperature(Temperature::HOT_WATER), 1));
+  this->set_target_temperature_(target->value);
+  // Hot water first is what Home Assistant calls performance, and beside the heating is eco.
+  if (mode->value == this->off_) {
+    this->set_mode_(water_heater::WATER_HEATER_MODE_OFF);
+  } else if (mode->value == this->priority_) {
+    this->set_mode_(water_heater::WATER_HEATER_MODE_PERFORMANCE);
+  } else if (mode->value == this->no_priority_) {
+    this->set_mode_(water_heater::WATER_HEATER_MODE_ECO);
+  }
+  return true;
+}
+
+void HotWater::refresh(const Controller &controller, bool periodic) {
+  const float target = this->get_target_temperature();
+  const water_heater::WaterHeaterMode mode = this->get_mode();
+  if (!this->read_(controller))
+    return;
+  const bool moved = periodic && !same(this->get_current_temperature(), this->shown_temperature_);
+  if (this->shown_ && !moved && same(target, this->get_target_temperature()) && mode == this->get_mode())
+    return;
+  this->shown_ = true;
+  this->shown_temperature_ = this->get_current_temperature();
+  this->publish_state();
+}
+
+void HotWater::settled(const Controller &controller, uint8_t setting) {
+  if ((setting == this->target_setting_ || setting == this->mode_setting_) && this->read_(controller))
+    this->publish_state();
+}
+
+void HotWater::control(const water_heater::WaterHeaterCall &call) {
+  if (call.get_mode().has_value()) {
+    switch (*call.get_mode()) {
+      case water_heater::WATER_HEATER_MODE_OFF:
+        this->parent_->change(this->mode_setting_, this->off_);
+        break;
+      case water_heater::WATER_HEATER_MODE_PERFORMANCE:
+        this->parent_->change(this->mode_setting_, this->priority_);
+        break;
+      case water_heater::WATER_HEATER_MODE_ECO:
+        this->parent_->change(this->mode_setting_, this->no_priority_);
+        break;
+      default:
+        break;
+    }
+  }
+  const float target = call.get_target_temperature();
+  if (!std::isnan(target) && target >= 0 && target <= 255)
+    this->parent_->change(this->target_setting_, static_cast<uint8_t>(std::lround(target)));
 }
 
 }  // namespace esphome::plum_ecomax

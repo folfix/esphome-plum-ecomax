@@ -41,7 +41,9 @@ The controller polls the other devices in turn. A round takes about 0.9 s and lo
 
 A module that wants something may also say it in the quiet after a broadcast, before the next poll. In the recording, 98 of 98 requests sent there were answered. Of 8 changes sent at any time by a program on the network, one collided with the panel and was lost, and two more lost their acknowledgement.
 
-The gateway therefore answers when it is polled, and sends its own requests, one at a time, only when a broadcast is the last thing it has heard.
+The controller answers a request with the next frame it sends, about 125 ms after the request, and everything it had planned moves back by one place. In the recording nothing ever came between a request and its answer. An acknowledgement `F0` does not say whose change it acknowledges, so this order is the only way to tell.
+
+The gateway therefore answers when it is polled, and sends its own requests, one at a time, only when a broadcast is the last thing it has heard and it has heard it in time. When the controller says something else instead of the answer, the request counts as lost.
 
 ## Messages
 
@@ -49,11 +51,13 @@ The gateway therefore answers when it is polled, and sends its own requests, one
 
 Starts with two bytes, the version of its layout (`00 01`), and a table of counters: their number, then for each one a frame type (1 byte) and its counter (2 bytes). When the counter of type `61` changes, so has a setting. It goes up by one for every accepted change, no matter who made it, and is announced 0.6 to 2 s later. That is also what the panel watches.
 
-The sensor data message has a table like it, but on this model without type `61`. Its entry `56` is a checksum of the settings rather than a counter: it takes its old value when a setting does.
+The sensor data message has a table like it, but on this model without type `61`. Its entry `56` is a checksum of the settings rather than a counter: it takes its old value when a setting does. The gateway looks for the counter in both messages.
 
 ### Sensor data, `35`
 
 The table of counters, the state, the outputs as bits, the temperatures, targets, alerts, the fuel level, the fan, the burner, the versions of the modules, and the temperature, target and pump of each circuit. The exact layout is in [messages.cpp](../components/plum_ecomax/messages.cpp).
+
+This model sends it to everybody. Others are said to send it to the module alone, once the module has said that it is there (type `19`), so the gateway takes it either way, and says so again when the readings stay away for ten seconds.
 
 ### Settings, `61` and `E1`
 

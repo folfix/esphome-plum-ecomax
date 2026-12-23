@@ -30,6 +30,7 @@ AUTO_LOAD = [
     "switch",
     "text_sensor",
     "uart",
+    "water_heater",
 ]
 
 DOMAIN = "plum_ecomax"

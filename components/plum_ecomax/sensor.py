@@ -100,6 +100,8 @@ READINGS = {
     "frame_errors": (Reading.FRAME_ERRORS, _counter()),
     "failed_changes": (Reading.FAILED_CHANGES, _counter()),
     "repeated_changes": (Reading.REPEATED_CHANGES, _counter()),
+    "unanswered_requests": (Reading.UNANSWERED, _counter()),
+    "late_turns": (Reading.LATE_TURNS, _counter()),
 }
 
 CONFIG_SCHEMA = cv.typed_schema(

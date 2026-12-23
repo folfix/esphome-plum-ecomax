@@ -1,5 +1,6 @@
 #include "controller.h"
 
+#include <iterator>
 #include <utility>
 
 namespace ecomax {
@@ -13,27 +14,40 @@ const Setting *Controller::setting(uint8_t which) const {
   return found == this->settings_.end() ? nullptr : &found->second;
 }
 
-void Controller::receive(const uint8_t *data, size_t size, uint32_t now) {
+void Controller::receive(const uint8_t *data, size_t size, uint32_t now, uint32_t age) {
   this->parser_.feed(data, size);
   Frame frame;
-  bool quiet = false;
-  while (this->parser_.next(frame)) {
-    this->handle_(frame, now);
-    quiet = frame.sender == address::CONTROLLER && frame.recipient == address::ALL &&
-            (frame.type == frame_type::REGULATOR_DATA || frame.type == frame_type::SENSOR_DATA);
+  Turn turn = Turn::NONE;
+  while (this->parser_.next(frame))
+    turn = this->handle_(frame, now);
+  // Only the last thing said gives the floor, and only when it was heard in time and nobody has begun
+  // to talk since. Otherwise the moment has passed, and the next one is less than a second away.
+  if (turn == Turn::NONE || this->parser_.pending())
+    return;
+  if (age > this->timing_.late_ms) {
+    this->late_++;
+    return;
   }
-  // The floor is free only if the broadcast was the last thing said. Otherwise the moment has passed,
-  // because the bytes were read late, and the next broadcast is a second away.
-  if (quiet && !this->parser_.pending())
-    this->talk_(now);
+  switch (turn) {
+    case Turn::CHECK_DEVICE:
+      this->send_(address::CONTROLLER, frame_type::CHECK_DEVICE | frame_type::ANSWER,
+                  encode_network_info(this->network_));
+      break;
+    case Turn::PROGRAM_VERSION:
+      this->send_(address::CONTROLLER, frame_type::PROGRAM_VERSION | frame_type::ANSWER, encode_program_version());
+      break;
+    default:
+      this->talk_(now);
+      break;
+  }
 }
 
 void Controller::tick(uint32_t now) {
   if (this->online_ && now - this->heard_ > this->timing_.offline_ms) {
-    this->online_ = this->has_data_ = false;
-    this->introduced_ = this->waiting_ = false;
-    this->settings_stale_ = true;
-    this->settings_.clear();
+    this->go_offline_();
+  } else if (this->has_data_ && now - this->data_heard_ > this->timing_.readings_ms) {
+    // The controller still talks, but no longer about its readings: the last ones are not the truth.
+    this->has_data_ = false;
     this->revision_++;
   }
   for (auto job = this->jobs_.begin(); job != this->jobs_.end();) {
@@ -45,58 +59,74 @@ void Controller::tick(uint32_t now) {
   }
 }
 
-void Controller::handle_(const Frame &frame, uint32_t now) {
+void Controller::go_offline_() {
+  this->online_ = this->has_data_ = false;
+  this->introduced_ = false;
+  this->awaiting_ = Awaiting::NOTHING;
+  this->settings_stale_ = true;
+  this->settings_asked_ = false;
+  this->counter_known_ = false;
+  this->settings_.clear();
+  this->revision_++;
+}
+
+Controller::Turn Controller::handle_(const Frame &frame, uint32_t now) {
   if (frame.sender == address::PANEL && frame.recipient == address::CONTROLLER) {
     if (frame.type == frame_type::SET_SETTING && frame.payload.size() >= 3) {
       this->panel_change_ = std::to_string(frame.payload[1]) + "=" + std::to_string(frame.payload[2]);
       this->revision_++;
     }
-    return;
+    return Turn::NONE;
   }
   if (frame.sender != address::CONTROLLER)
-    return;
+    return Turn::NONE;
   if (!this->online_) {
     this->online_ = true;
     this->revision_++;
   }
   this->heard_ = now;
-  if (frame.recipient == address::ECONET && this->mode_ != Mode::LISTEN) {
-    if (frame.type == frame_type::CHECK_DEVICE)
-      this->send_(address::CONTROLLER, frame.type | frame_type::ANSWER, encode_network_info(this->network_));
-    if (frame.type == frame_type::PROGRAM_VERSION)
-      this->send_(address::CONTROLLER, frame.type | frame_type::ANSWER, encode_program_version());
-    return;
+  if (this->awaiting_ != Awaiting::NOTHING) {
+    // The controller answers before it says anything else. So this frame is the answer, or there is none.
+    const uint8_t answer = this->awaiting_ == Awaiting::SETTINGS ? frame_type::SETTINGS : frame_type::SETTING_ACCEPTED;
+    if (frame.type != answer || now - this->asked_ > this->timing_.answer_ms)
+      this->missed_();
   }
-  if (frame.recipient != address::ALL)
-    return;
+  // Some models send the readings to the module alone, and not to everybody.
+  const bool mine = frame.recipient == address::ECONET;
+  if (!mine && frame.recipient != address::ALL)
+    return Turn::NONE;
   switch (frame.type) {
-    case frame_type::REGULATOR_DATA:
+    case frame_type::CHECK_DEVICE:
+      return mine ? Turn::CHECK_DEVICE : Turn::NONE;
+    case frame_type::PROGRAM_VERSION:
+      return mine ? Turn::PROGRAM_VERSION : Turn::NONE;
+    case frame_type::REGULATOR_DATA: {
+      Versions versions;
+      if (decode_regulator_versions(frame.payload, versions))
+        this->handle_counters_(versions);
+      return Turn::FREE;
+    }
     case frame_type::SENSOR_DATA:
-      this->handle_broadcast_(frame);
-      break;
+      if (decode_sensor_data(frame.payload, this->data_)) {
+        this->has_data_ = true;
+        this->data_heard_ = now;
+        this->revision_++;
+        this->handle_counters_(this->data_.versions);
+      }
+      return Turn::FREE;
     case frame_type::SETTINGS:
       // Also when the panel has asked: the answer is for everybody.
       this->handle_settings_(frame);
-      break;
+      return Turn::NONE;
     case frame_type::SETTING_ACCEPTED:
-      this->handle_accepted_(now);
-      break;
+      this->handle_accepted_();
+      return Turn::NONE;
     default:
-      break;
+      return Turn::NONE;
   }
 }
 
-void Controller::handle_broadcast_(const Frame &frame) {
-  if (frame.type == frame_type::SENSOR_DATA) {
-    if (decode_sensor_data(frame.payload, this->data_)) {
-      this->has_data_ = true;
-      this->revision_++;
-    }
-    return;
-  }
-  Versions versions;
-  if (!decode_regulator_versions(frame.payload, versions))
-    return;
+void Controller::handle_counters_(const Versions &versions) {
   const auto counter = versions.find(frame_type::GET_SETTINGS);
   if (counter == versions.end())
     return;
@@ -110,9 +140,17 @@ void Controller::handle_settings_(const Frame &frame) {
   Settings read;
   if (!decode_settings(frame.payload, read))
     return;
-  this->waiting_ = false;
-  if (frame.payload[1] == 0 && read.size() > 1)
+  if (this->awaiting_ == Awaiting::SETTINGS)
+    this->awaiting_ = Awaiting::NOTHING;
+  const unsigned count = frame.payload[0];
+  const unsigned first = frame.payload[1];
+  // The whole table, and not a part of it that somebody has asked for.
+  const bool whole = first == 0 && count > 1 && (this->settings_.empty() || count > this->settings_.rbegin()->first);
+  if (whole) {
     this->settings_stale_ = false;
+    for (auto known = this->settings_.begin(); known != this->settings_.end();)
+      known = read.count(known->first) != 0 ? std::next(known) : this->settings_.erase(known);
+  }
   for (const auto &entry : read) {
     const bool known_before = this->settings_.count(entry.first) != 0;
     Setting &known = this->settings_[entry.first];
@@ -136,43 +174,45 @@ void Controller::handle_settings_(const Frame &frame) {
   this->revision_++;
 }
 
-void Controller::handle_accepted_(uint32_t now) {
-  // The panel's changes are acknowledged the same way, so only an answer in time is taken for ours.
-  if (!this->waiting_ || now - this->asked_ > this->timing_.answer_ms)
+void Controller::handle_accepted_() {
+  // The panel's changes are acknowledged the same way. This one is the gateway's only when it is the
+  // answer the gateway is waiting for, which `handle_` has made sure of.
+  if (this->awaiting_ != Awaiting::ACCEPTED)
     return;
-  this->waiting_ = false;
-  if (this->commanded_ < 0)
-    return;
-  const auto job = this->jobs_.find(this->commanded_);
-  this->commanded_ = -1;
-  if (job != this->jobs_.end() && job->second.is_command)
+  this->awaiting_ = Awaiting::NOTHING;
+  const auto job = this->jobs_.find(this->awaited_setting_);
+  if (job != this->jobs_.end() && job->second.sent && job->second.is_command)
     this->finish_(job, true);
+}
+
+void Controller::missed_() {
+  const Awaiting what = this->awaiting_;
+  this->awaiting_ = Awaiting::NOTHING;
+  this->unanswered_++;
+  if (what != Awaiting::ACCEPTED)
+    return;
+  // A change is read back in any case. A command cannot be, so it is sent again.
+  const auto job = this->jobs_.find(this->awaited_setting_);
+  if (job == this->jobs_.end() || !job->second.sent || !job->second.is_command)
+    return;
+  if (job->second.attempts >= this->timing_.attempts) {
+    this->finish_(job, false);
+  } else {
+    job->second.sent = false;
+    this->repeated_++;
+  }
 }
 
 void Controller::talk_(uint32_t now) {
   if (this->mode_ == Mode::LISTEN)
     return;
-  if (this->waiting_ && now - this->asked_ <= this->timing_.answer_ms)
-    return;
-  this->waiting_ = false;
-  this->commanded_ = -1;
-  if (!this->introduced_) {
-    // The ecoNET module says this first, and so do the programs that take its place.
+  // The ecoNET module says this first, and so do the programs that take its place. It is said again
+  // while the readings stay away, in case the controller has forgotten the module.
+  if (!this->introduced_ || (!this->has_data_ && now - this->introduced_at_ > this->timing_.readings_ms)) {
     this->introduced_ = true;
+    this->introduced_at_ = now;
     this->send_(address::CONTROLLER, frame_type::START_MASTER, {});
     return;
-  }
-  for (auto job = this->jobs_.begin(); job != this->jobs_.end(); ++job) {
-    if (!job->second.sent || !job->second.is_command)
-      continue;
-    // A command without an acknowledgement.
-    if (job->second.attempts >= this->timing_.attempts) {
-      this->finish_(job, false);
-      return;
-    }
-    job->second.sent = false;
-    this->repeated_++;
-    break;
   }
   for (auto &entry : this->jobs_) {
     Job &job = entry.second;
@@ -180,30 +220,28 @@ void Controller::talk_(uint32_t now) {
       continue;
     job.sent = true;
     job.attempts++;
-    if (job.is_command)
-      this->commanded_ = entry.first;
-    this->ask_(frame_type::SET_SETTING, {1, entry.first, job.value}, now);
+    this->awaited_setting_ = entry.first;
+    this->ask_(frame_type::SET_SETTING, {1, entry.first, job.value}, Awaiting::ACCEPTED, now);
     return;
   }
   for (const auto &entry : this->jobs_) {
     if (entry.second.is_command)
       continue;
-    this->read_settings_(1, entry.first, now);
+    this->ask_(frame_type::GET_SETTINGS, {1, entry.first}, Awaiting::SETTINGS, now);
     return;
   }
-  const bool due = !this->counter_known_ && now - this->settings_read_ > this->timing_.unannounced_ms;
-  if (this->settings_stale_ || due)
-    this->read_settings_(ALL_SETTINGS, 0, now);
+  const uint32_t since = now - this->settings_asked_at_;
+  const bool due = this->settings_stale_ ? since > this->timing_.retry_ms
+                                         : !this->counter_known_ && since > this->timing_.unannounced_ms;
+  if (!this->settings_asked_ || due) {
+    this->settings_asked_ = true;
+    this->settings_asked_at_ = now;
+    this->ask_(frame_type::GET_SETTINGS, {ALL_SETTINGS, 0}, Awaiting::SETTINGS, now);
+  }
 }
 
-void Controller::read_settings_(uint8_t count, uint8_t first, uint32_t now) {
-  if (count == ALL_SETTINGS)
-    this->settings_read_ = now;
-  this->ask_(frame_type::GET_SETTINGS, {count, first}, now);
-}
-
-void Controller::ask_(uint8_t type, Bytes payload, uint32_t now) {
-  this->waiting_ = true;
+void Controller::ask_(uint8_t type, Bytes payload, Awaiting answer, uint32_t now) {
+  this->awaiting_ = answer;
   this->asked_ = now;
   this->send_(address::CONTROLLER, type, std::move(payload));
 }

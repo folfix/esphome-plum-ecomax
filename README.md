@@ -4,7 +4,7 @@ An ESP32 on the RS485 bus of a [Plum](https://plum.pl) ecoMAX controller that sp
 
 The usual way is a board that passes the raw bytes of the bus to Home Assistant, where the [Plum ecoMAX integration](https://github.com/denpamusic/homeassistant-plum-ecomax) does the talking. It works, supports many models, and this project would not exist without it. The difference here is what it means to sit on the bus:
 
-- **It talks only when it may.** The controller gives the floor to one device after another. The board hears that at once and speaks in the quiet right after a broadcast. A program at the other end of a network connection cannot, and some of its messages collide with others.
+- **It talks only when it may.** The controller gives the floor to one device after another. The board hears that at once and speaks in the quiet right after a broadcast. A program at the other end of a network connection cannot, and some of its messages collide with others. When the board was busy and has read the bus late, it stays quiet until the next time.
 - **Every change is checked.** After writing a setting the board reads it back, and writes it again if the controller does not have it. Home Assistant always shows the value the controller has, not the one somebody wished for.
 - **Changes on the panel show up within a second or two.** The controller counts the changes of its settings, and the board watches that counter.
 - **It does not need Home Assistant.** A restart, an update or a network problem changes nothing on the bus.
@@ -67,18 +67,21 @@ Every entity is `platform: plum_ecomax`.
 
 | Platform | Options |
 |---|---|
-| `climate` | `circuit` (from 1) and `heat_mode`: what "heat" means for it, `heated_floor`, `heating` (radiators) or `pump_only`. **Choose `heated_floor` for a floor:** with `heating` the controller drops the highest temperature that protects it. |
+| `climate` | `circuit` (from 1) and `heat_mode`: what "heat" means for it, `heated_floor`, `heating` (radiators) or `pump_only`. **Choose `heated_floor` for a floor:** with `heating` the controller drops the highest temperature that protects it. The temperatures are those of the circuit's water, not of a room, so a `number`, a `select` and two sensors may suit a dashboard better. Set `visual` to the limits of the controller. |
+| `water_heater` | The hot water tank: its temperature, its target, and the modes off, eco (hot water beside the heating) and performance (hot water first). Set `visual` to the limits of the controller. |
 | `number` | `setting`, `min_value`, `max_value`, `step` |
 | `select` | `setting`, `options` (value: label). Settings with known choices have default labels. |
 | `switch` | `setting`, `on_value` (1), `off_value` (0) |
 | `button` | `command`: `fuel_level_full` tells the controller that the hopper is full |
-| `sensor` | `type`: `boiler_temperature`, `feeder_temperature`, `hot_water_temperature`, `outdoor_temperature`, `return_temperature`, `exhaust_temperature`, `flame_temperature`, `buffer_top_temperature`, `buffer_bottom_temperature`, `solar_top_temperature`, `solar_bottom_temperature`, `fireplace_temperature`, `hydraulic_coupler_temperature`, `exchanger_temperature`, `air_in_temperature`, `air_out_temperature`, `boiler_target`, `hot_water_target`, `fuel_level`, `fan_power`, `boiler_load`, `boiler_power`, `fuel_consumption`, `oxygen`, `circuit_temperature` and `circuit_target` (with `circuit`), `setting` (with `setting`), and for diagnostics `frame_errors`, `repeated_changes`, `failed_changes` |
+| `sensor` | `type`: `boiler_temperature`, `feeder_temperature`, `hot_water_temperature`, `outdoor_temperature`, `return_temperature`, `exhaust_temperature`, `flame_temperature`, `buffer_top_temperature`, `buffer_bottom_temperature`, `solar_top_temperature`, `solar_bottom_temperature`, `fireplace_temperature`, `hydraulic_coupler_temperature`, `exchanger_temperature`, `air_in_temperature`, `air_out_temperature`, `boiler_target`, `hot_water_target`, `fuel_level`, `fan_power`, `boiler_load`, `boiler_power`, `fuel_consumption`, `oxygen`, `circuit_temperature` and `circuit_target` (with `circuit`), `setting` (with `setting`), and for diagnostics `frame_errors`, `repeated_changes`, `failed_changes`, `unanswered_requests`, `late_turns` (turns to talk that were let go because the board had read the bus too late) |
 | `binary_sensor` | `type`: `connected`, `alert`, `circuit_pump` (with `circuit`), and the outputs `fan`, `feeder`, `boiler_pump`, `hot_water_pump`, `circulation_pump`, `lighter`, `alarm_output`, `reserve_boiler_output`, `exhaust_fan`, `feeder_2`, `outer_feeder`, `solar_pump`, `fireplace_pump`, `gcz_contact`, `blow_fan_1`, `blow_fan_2` |
 | `text_sensor` | `type`: `state`, `panel_change`, `controller_version`, `panel_version` |
 
 `setting` is a name from the table below, or the number of any other setting.
 
-While the controller is not heard, readings and numbers are unknown and `connected` is off. A climate, a select and a switch keep their last state, because ESPHome cannot show them as unknown.
+While the controller is not heard, readings and numbers are unknown, `connected` is off and the text sensor `state` says `offline`. The readings also become unknown when the controller goes on talking but has sent none for ten seconds, and `state` says `unknown`. A climate, a water heater, a select and a switch keep their last state, because ESPHome cannot show them as unknown, so put `connected` on the dashboard beside them.
+
+Readings are rounded to the decimals of their sensor, one for temperatures, and sent only when that changes.
 
 ### Settings of the ecoMAX 810P-L TOUCH
 

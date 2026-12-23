@@ -12,6 +12,7 @@
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/text_sensor/text_sensor.h"
+#include "esphome/components/water_heater/water_heater.h"
 #include "esphome/core/helpers.h"
 #include "plum_ecomax.h"
 
@@ -33,6 +34,8 @@ enum class Reading : uint8_t {
   FRAME_ERRORS,
   FAILED_CHANGES,
   REPEATED_CHANGES,
+  UNANSWERED,
+  LATE_TURNS,
 };
 
 class ReadingSensor : public sensor::Sensor, public Entity {
@@ -48,7 +51,7 @@ class ReadingSensor : public sensor::Sensor, public Entity {
 
   Reading reading_{};
   uint8_t index_{0};
-  float shown_{NAN};  // before any filters
+  float shown_{NAN};  // rounded as it is shown, and before any filters
 };
 
 enum class Flag : uint8_t {
@@ -173,6 +176,37 @@ class CircuitClimate : public climate::Climate, public Entity, public Parented<P
   uint8_t mode_setting_{0};
   uint8_t off_{0};
   uint8_t on_{2};
+  bool shown_{false};
+  float shown_temperature_{NAN};
+};
+
+/// The hot water tank: its temperature, the temperature asked of it, and how it is heated.
+class HotWater : public water_heater::WaterHeater, public Entity, public Parented<PlumEcomax> {
+ public:
+  void set_settings(uint8_t target, uint8_t mode) {
+    this->target_setting_ = target;
+    this->mode_setting_ = mode;
+  }
+  /// The values of the controller's setting for off, for hot water first, and for hot water beside the heating.
+  void set_modes(uint8_t off, uint8_t priority, uint8_t no_priority) {
+    this->off_ = off;
+    this->priority_ = priority;
+    this->no_priority_ = no_priority;
+  }
+  void refresh(const Controller &controller, bool periodic) override;
+  void settled(const Controller &controller, uint8_t setting) override;
+  water_heater::WaterHeaterCallInternal make_call() override { return water_heater::WaterHeaterCallInternal(this); }
+
+ protected:
+  water_heater::WaterHeaterTraits traits() override;
+  void control(const water_heater::WaterHeaterCall &call) override;
+  bool read_(const Controller &controller);
+
+  uint8_t target_setting_{0};
+  uint8_t mode_setting_{0};
+  uint8_t off_{0};
+  uint8_t priority_{1};
+  uint8_t no_priority_{2};
   bool shown_{false};
   float shown_temperature_{NAN};
 };
