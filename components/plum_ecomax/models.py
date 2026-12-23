@@ -102,6 +102,8 @@ MODELS: dict[str, Model] = {
             "hot_water_target_max": Setting(53, CELSIUS),
             "hot_water_mode": Setting(54, options={0: "off", 1: "priority", 2: "no_priority"}),
             "hot_water_hysteresis": Setting(55, CELSIUS),
+            # In summer the circuits stop and the boiler heats only hot water.
+            "season": Setting(58, options={0: "winter", 1: "summer"}),
             # In summer only the hot water is heated, and the pumps of the circuits stand still.
             "summer_mode": Setting(58, options={0: "winter", 1: "summer"}),
             "circuit_1_target": Setting(66, CELSIUS),

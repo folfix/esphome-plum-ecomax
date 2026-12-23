@@ -88,6 +88,13 @@ select:
       0: Pellet burner
       1: Reserve boiler
 
+  - platform: plum_ecomax
+    name: Season
+    setting: season
+    options:
+      0: Winter
+      1: Summer
+
 switch:
   - platform: plum_ecomax
     name: Buffer

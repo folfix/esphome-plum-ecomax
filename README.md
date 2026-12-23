@@ -95,6 +95,7 @@ Readings are rounded to the decimals of their sensor, one for temperatures, and 
 | `hot_water_target_min`, `hot_water_target_max` | 52, 53 | by their values |
 | `hot_water_mode`, `hot_water_hysteresis` | 54, 55 | by their values, and their place in the order other models have |
 | `summer_mode` | 58 | changed on the panel, and the pumps of the circuits stopped and started with it |
+| `season` | 58 | changed on the panel: `summer` stopped the pumps of all circuits, `winter` started them again |
 | `circuit_1_target` to `circuit_4_target` | 66-69 | the fourth changed on the panel and by writing, the others by their values |
 | `circuit_1_mode` to `circuit_4_mode` | 90-93 | the fourth changed by writing, the others by their values |
 | `buffer`, `buffer_load_start`, `buffer_load_stop` | 139-141 | by their values |
