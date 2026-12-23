@@ -81,7 +81,7 @@ select:
     setting: circuit_2_mode
   - platform: plum_ecomax
     name: Season
-    setting: summer_mode
+    setting: season
     options:
       0: Winter
       1: Summer

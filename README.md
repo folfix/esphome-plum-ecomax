@@ -11,7 +11,7 @@ The usual way is a board that passes the raw bytes of the bus to Home Assistant,
 
 ## Status
 
-Early. The protocol part is tested with frames recorded from a real ecoMAX 810P-L TOUCH, including a replay of 94 minutes with changes made on the panel and from Home Assistant. The firmware compiles, but has **not yet run on a controller by itself**.
+Early. The protocol part is tested with frames recorded from a real ecoMAX 810P-L TOUCH, including a replay of 94 minutes with changes made on the panel and from Home Assistant. The gateway as a whole is tested between a simulated controller and a real Home Assistant. On a real controller it has so far listened beside another gateway, where its readings and settings match: it has **not yet talked to a controller by itself**.
 
 | Model | Readings | Settings |
 |---|---|---|
@@ -94,7 +94,6 @@ Readings are rounded to the decimals of their sensor, one for temperatures, and 
 | `hot_water_target` | 51 | changed on the panel |
 | `hot_water_target_min`, `hot_water_target_max` | 52, 53 | by their values |
 | `hot_water_mode`, `hot_water_hysteresis` | 54, 55 | by their values, and their place in the order other models have |
-| `summer_mode` | 58 | changed on the panel, and the pumps of the circuits stopped and started with it |
 | `season` | 58 | changed on the panel: `summer` stopped the pumps of all circuits, `winter` started them again |
 | `circuit_1_target` to `circuit_4_target` | 66-69 | the fourth changed on the panel and by writing, the others by their values |
 | `circuit_1_mode` to `circuit_4_mode` | 90-93 | the fourth changed by writing, the others by their values |
