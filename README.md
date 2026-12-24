@@ -11,7 +11,7 @@ The usual way is a board that passes the raw bytes of the bus to Home Assistant,
 
 ## Status
 
-Early. The protocol part is tested with frames recorded from a real ecoMAX 810P-L TOUCH, including a replay of 94 minutes with changes made on the panel and from Home Assistant. The gateway as a whole is tested between a simulated controller and a real Home Assistant. On a real controller it has so far listened beside another gateway, where its readings and settings match: it has **not yet talked to a controller by itself**.
+Early. The protocol part is tested with frames recorded from a real ecoMAX 810P-L TOUCH, including a replay of 94 minutes with changes made on the panel and from Home Assistant. The gateway as a whole is tested between a simulated controller and a real Home Assistant. On a real controller it first listened beside another gateway, where its readings and settings matched. Since 2026-12-24 it runs one ecoMAX 810P-L TOUCH by itself, with changes allowed: the targets, the hot water mode, a circuit, summer and winter and the heat source were all changed through it, and the controller did what was asked each time. That is one boiler, and not for long yet.
 
 | Model | Readings | Settings |
 |---|---|---|
@@ -119,6 +119,10 @@ Until then a setting can be used by its number, for example `setting: 142`. Do n
 ## How it works
 
 [docs/protocol.md](docs/protocol.md) describes the bus and the messages, and [docs/development.md](docs/development.md) the code and its tests.
+
+## Thanks
+
+To Denis Paavilainen for [PyPlumIO](https://github.com/denpamusic/PyPlumIO) and the [Plum ecoMAX integration](https://github.com/denpamusic/homeassistant-plum-ecomax) for Home Assistant. The protocol was learned from PyPlumIO, the integration ran this boiler first, and the gateway was checked against it reading by reading. Both support many more controllers than this project does: if yours is not in the table above, start there.
 
 ## License
 
