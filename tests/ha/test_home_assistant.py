@@ -94,6 +94,25 @@ def test_hot_water_is_a_water_heater(house: House) -> None:
     house.expect(tank_id, "off")
 
 
+def test_a_switch_is_on_for_every_value_but_its_off_value(house: House) -> None:
+    tank_id = "water_heater.test_boiler_hot_water"
+    switch_id = "switch.test_boiler_hot_water_heating"
+    house.assistant.call("water_heater.set_operation_mode", tank_id, operation_mode="off")
+    wait_for("hot water off", lambda: house.controller.value(54) == 0)
+    house.expect(switch_id, "off")
+    house.assistant.call("water_heater.set_operation_mode", tank_id, operation_mode="performance")
+    wait_for("hot water first", lambda: house.controller.value(54) == 1)
+    house.expect(switch_id, "on")
+    house.assistant.call("switch.turn_off", switch_id)
+    wait_for("hot water off again", lambda: house.controller.value(54) == 0)
+    house.expect(switch_id, "off")
+    house.expect(tank_id, "off")
+    house.assistant.call("switch.turn_on", switch_id)
+    wait_for("hot water beside the heating", lambda: house.controller.value(54) == 2)
+    house.expect(switch_id, "on")
+    house.expect(tank_id, "eco")
+
+
 def test_a_change_reaches_the_controller(house: House) -> None:
     house.assistant.call("number.set_value", "number.test_boiler_boiler_target", value=76)
     wait_for("the boiler target at 76", lambda: house.controller.value(48) == 76)

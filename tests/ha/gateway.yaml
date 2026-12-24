@@ -90,6 +90,11 @@ switch:
   - platform: plum_ecomax
     name: Buffer
     setting: buffer
+  # A setting with three values: 0 off, 1 hot water first, 2 hot water beside the heating.
+  - platform: plum_ecomax
+    name: Hot water heating
+    setting: hot_water_mode
+    on_value: 2
 
 button:
   - platform: plum_ecomax

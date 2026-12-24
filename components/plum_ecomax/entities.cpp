@@ -180,9 +180,11 @@ void SettingSelect::show_(const Setting *setting) {
 
 void SettingSwitch::write_state(bool state) { this->parent_->change(this->setting_, state ? this->on_ : this->off_); }
 
+// A setting may have more values than two, like the hot water mode (off, first, beside the heating).
+// Whatever is not the off value is on: the switch must not say off while the thing runs another way.
 void SettingSwitch::show_(const Setting *setting) {
   if (setting != nullptr)
-    this->publish_state(setting->value == this->on_);
+    this->publish_state(setting->value != this->off_);
 }
 
 climate::ClimateTraits CircuitClimate::traits() {
