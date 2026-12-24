@@ -91,15 +91,20 @@ Readings are rounded to the decimals of their sensor, one for temperatures, and 
 
 | Name | Number | How it was identified |
 |---|---|---|
+| `hysteresis_h2`, `hysteresis_h1` | 9, 10 | changed on the panel: how far below its target the boiler goes down to 50% and to 30% of its power |
+| `boiler_hysteresis` | 11 | changed on the panel: how far the boiler cools below its target before the burner starts again |
 | `boiler_target` | 48 | changed on the panel |
 | `boiler_target_min`, `boiler_target_max` | 49, 50 | by their values |
 | `hot_water_target` | 51 | changed on the panel |
 | `hot_water_target_min`, `hot_water_target_max` | 52, 53 | by their values |
-| `hot_water_mode`, `hot_water_hysteresis` | 54, 55 | by their values, and their place in the order other models have |
+| `hot_water_mode` | 54 | changed by writing: with `priority` the pumps of the circuits stopped, with `off` the hot water pump did |
+| `hot_water_hysteresis` | 55 | by its value, and its place in the order other models have |
+| `hot_water_source` | 57 | changed on the panel: with `buffer` the hot water pump stopped at once, because the buffer was hardly warmer than the tank, and with `boiler` it started again |
 | `season` | 58 | changed on the panel: `summer` stopped the pumps of all circuits, `winter` started them again |
 | `circuit_1_target` to `circuit_4_target` | 66-69 | the fourth changed on the panel and by writing, the others by their values |
 | `circuit_1_mode` to `circuit_4_mode` | 90-93 | the fourth changed by writing, the others by their values |
-| `buffer`, `buffer_load_start`, `buffer_load_stop` | 139-141 | by their values |
+| `buffer` | 139 | by its value |
+| `buffer_load_start`, `buffer_load_stop` | 140, 141 | changed by writing: raising the start above the buffer's temperature started the boiler pump at once and the burner three minutes later |
 | `low_fuel_alarm` | 142 | changed on the panel |
 | `heat_source` | 179 | changed on the panel and by writing |
 | command `fuel_level_full` | 143, value 3 | used on the panel and by writing |

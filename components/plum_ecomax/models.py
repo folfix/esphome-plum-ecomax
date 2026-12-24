@@ -94,6 +94,11 @@ MODELS: dict[str, Model] = {
     "ecomax_810p_l_touch": Model(
         name="ecoMAX 810P-L TOUCH",
         settings={
+            # How far below its target the boiler goes down to 50% and then to 30% of its power.
+            "hysteresis_h2": Setting(9, CELSIUS),
+            "hysteresis_h1": Setting(10, CELSIUS),
+            # How far the boiler has to cool below its target before the burner starts again.
+            "boiler_hysteresis": Setting(11, CELSIUS),
             "boiler_target": Setting(48, CELSIUS),
             "boiler_target_min": Setting(49, CELSIUS),
             "boiler_target_max": Setting(50, CELSIUS),
@@ -102,6 +107,9 @@ MODELS: dict[str, Model] = {
             "hot_water_target_max": Setting(53, CELSIUS),
             "hot_water_mode": Setting(54, options={0: "off", 1: "priority", 2: "no_priority"}),
             "hot_water_hysteresis": Setting(55, CELSIUS),
+            # What feeds the hot water tank. With the boiler the hot water pump runs as soon as the
+            # boiler is warm, with the buffer it waits for a buffer warm enough for the tank.
+            "hot_water_source": Setting(57, options={0: "boiler", 1: "buffer"}),
             # In summer the circuits stop and the boiler heats only hot water.
             "season": Setting(58, options={0: "winter", 1: "summer"}),
             "circuit_1_target": Setting(66, CELSIUS),
